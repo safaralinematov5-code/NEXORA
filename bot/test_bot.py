@@ -125,12 +125,16 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
                 return_value={
                     "models": [
                         {
-                            "name": "models/text-embedding-004",
-                            "supportedGenerationMethods": ["embedContent"],
+                            "name": "models/gemini-2.5-flash-preview-tts",
+                            "supportedGenerationMethods": ["generateContent"],
                         },
                         {
                             "name": "models/gemini-2.0-flash-001",
                             "supportedGenerationMethods": ["generateContent"],
+                        },
+                        {
+                            "name": "models/text-embedding-004",
+                            "supportedGenerationMethods": ["embedContent"],
                         },
                     ]
                 }

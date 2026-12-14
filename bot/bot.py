@@ -206,8 +206,12 @@ async def discover_gemini_model(client: httpx.AsyncClient) -> str:
     for model in models:
         name = model.get("name", "")
         methods = model.get("supportedGenerationMethods", [])
-        if name.startswith("models/") and "generateContent" in methods:
-            usable.append(name.removeprefix("models/"))
+        if not name.startswith("models/") or "generateContent" not in methods:
+            continue
+        model_id = name.removeprefix("models/")
+        if any(kind in model_id.casefold() for kind in ("tts", "audio", "embedding", "transcription")):
+            continue
+        usable.append(model_id)
 
     if GEMINI_MODEL:
         if GEMINI_MODEL in usable:
