@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101522">
+    <meta name="description" content="NEXORA community coins, profiles, and auctions.">
+    <link rel="icon" href="data:,">
+    <title>NEXORA — Community hub</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <a class="brand" href="#" aria-label="NEXORA home">
+          <span class="brand-mark">N</span>
+          <span>NEXORA</span>
+        </a>
+        <div class="topbar-actions">
+          <label class="sr-only" for="header-language" data-i18n="language">Language</label>
+          <select id="header-language" class="language-select" aria-label="Language">
+            <option value="uz">UZ</option>
+            <option value="en">EN</option>
+            <option value="ru">RU</option>
+          </select>
+          <button id="logout-button" class="button button-quiet hidden" type="button" data-i18n="logout">Log out</button>
+        </div>
+      </header>
+
+      <section id="language-screen" class="language-screen panel">
+        <div class="eyebrow">NEXORA / 01</div>
+        <h1 data-i18n="welcome">Your community, in one place.</h1>
+        <p class="muted" data-i18n="chooseLanguage">Choose a language to continue.</p>
+        <div class="language-options" role="group" aria-label="Choose language">
+          <button class="language-card" type="button" data-language="uz"><strong>UZ</strong><span>O‘zbekcha</span></button>
+          <button class="language-card" type="button" data-language="en"><strong>EN</strong><span>English</span></button>
+          <button class="language-card" type="button" data-language="ru"><strong>RU</strong><span>Русский</span></button>
+        </div>
+      </section>
+
+      <section id="auth-screen" class="auth-layout hidden">
+        <div class="auth-intro">
+          <div class="eyebrow" data-i18n="communityHub">COMMUNITY HUB</div>
+          <h1 data-i18n="heroTitle">Make your next move count.</h1>
+          <p class="muted" data-i18n="heroSubtitle">Manage your profile, explore coin packages, and join the auction.</p>
+          <div class="feature-list">
+            <span><i class="feature-dot"></i><span data-i18n="featureProfiles">Profiles &amp; community</span></span>
+            <span><i class="feature-dot"></i><span data-i18n="featureCoins">Coins &amp; packages</span></span>
+            <span><i class="feature-dot"></i><span data-i18n="featureAuctions">Live-style auctions</span></span>
+          </div>
+        </div>
+        <div class="panel auth-panel">
+          <div class="eyebrow" data-i18n="memberAccess">MEMBER ACCESS</div>
+          <h2 id="auth-title" data-i18n="login">Log in</h2>
+          <div class="tab-row" role="tablist">
+            <button id="login-tab" class="tab active" type="button" role="tab" aria-selected="true" data-i18n="login">Log in</button>
+            <button id="register-tab" class="tab" type="button" role="tab" aria-selected="false" data-i18n="register">Create account</button>
+          </div>
+          <form id="auth-form" novalidate>
+            <label for="auth-nickname" data-i18n="nickname">Nickname</label>
+            <div class="input-wrap">
+              <span class="input-prefix">@</span>
+              <input id="auth-nickname" name="nickname" autocomplete="nickname" maxlength="24" placeholder="yourname" required>
+            </div>
+            <label for="auth-id" data-i18n="userId">Your ID</label>
+            <input id="auth-id" name="id" inputmode="numeric" autocomplete="off" maxlength="20" placeholder="e.g. 1234567890" required>
+            <label for="auth-phone" data-i18n="phone">Phone number</label>
+            <div class="input-wrap">
+              <span class="input-prefix">+998</span>
+              <input id="auth-phone" name="phone" inputmode="tel" autocomplete="tel-national" maxlength="18" placeholder="90 123 45 67" required>
+            </div>
+            <div id="card-field" class="hidden">
+              <label for="auth-card" data-i18n="cardNumberOptional">Card number (optional)</label>
+              <input id="auth-card" name="card" inputmode="numeric" autocomplete="cc-number" maxlength="23" placeholder="0000 0000 0000 0000">
+              <div id="card-status" class="field-hint" aria-live="polite"></div>
+            </div>
+            <button id="auth-submit" class="button button-primary button-wide" type="submit" data-i18n="continue">Continue</button>
+            <p id="auth-message" class="form-message" role="status" aria-live="polite"></p>
+          </form>
+          <p class="privacy-note" data-i18n="privacyNote">Demo only: never enter real payment details. Card numbers are not saved.</p>
+        </div>
+      </section>
+
+      <section id="app-screen" class="hidden">
+        <div class="dashboard-heading">
+          <div>
+            <div class="eyebrow" data-i18n="overview">YOUR OVERVIEW</div>
+            <h1><span data-i18n="hello">Hello</span>, <span id="greeting-name">friend</span></h1>
+            <p class="muted" data-i18n="dashboardSubtitle">Your NEXORA space is ready.</p>
+          </div>
+          <div class="balance-card">
+            <span class="balance-icon" aria-hidden="true">✦</span>
+            <div><span class="balance-label" data-i18n="coinBalance">Coin balance</span><strong id="coin-balance">0</strong></div>
+          </div>
+        </div>
+
+        <section class="panel section-card" aria-labelledby="lookup-title">
+          <div class="section-heading">
+            <div><div class="eyebrow" data-i18n="directory">DIRECTORY</div><h2 id="lookup-title" data-i18n="userInfoLookup">User info lookup</h2></div>
+          </div>
+          <label for="lookup-id" data-i18n="lookupId">Look up a profile by ID</label>
+          <input id="lookup-id" inputmode="numeric" autocomplete="off" placeholder="Enter user ID">
+          <div id="lookup-result" class="lookup-result muted" aria-live="polite" data-i18n="lookupHint">Enter an ID to see a member profile.</div>
+        </section>
+
+        <section id="admin-section" class="panel section-card hidden" aria-labelledby="admin-title">
+          <div class="section-heading">
+            <div><div class="eyebrow" data-i18n="controlCenter">CONTROL CENTER</div><h2 id="admin-title" data-i18n="adminControls">Admin controls</h2></div>
+            <span id="admin-badge" class="role-badge">ADMIN</span>
+          </div>
+          <div class="admin-grid">
+            <form id="admin-form" class="subpanel">
+              <h3 data-i18n="addAdmin">Add an admin</h3>
+              <label for="new-admin-id" data-i18n="userId">ID</label><input id="new-admin-id" inputmode="numeric" required>
+              <label for="new-admin-name" data-i18n="nickname">Nickname</label><input id="new-admin-name" maxlength="24" required>
+              <label for="new-admin-phone" data-i18n="phone">Phone</label><input id="new-admin-phone" inputmode="tel" required>
+              <label for="new-admin-avatar" data-i18n="avatarUrl">Avatar URL</label><input id="new-admin-avatar" type="url" placeholder="https://…">
+              <button class="button button-secondary" type="submit" data-i18n="addAdmin">Add an admin</button>
+            </form>
+            <div class="subpanel">
+              <h3 data-i18n="adminOwnership">Admin ownership</h3>
+              <label for="transfer-id" data-i18n="transferToId">Transfer ownership to ID</label>
+              <input id="transfer-id" inputmode="numeric" placeholder="Existing user ID">
+              <button id="transfer-button" class="button button-secondary" type="button" data-i18n="transferOwnership">Transfer ownership</button>
+              <div class="divider"></div>
+              <p class="muted small" data-i18n="stepDownHint">Stepping down removes your admin access. The owner must transfer ownership first.</p>
+              <button id="step-down-button" class="button button-danger" type="button" data-i18n="stepDown">Step down from admin</button>
+            </div>
+          </div>
+          <div class="audit-area">
+            <div class="section-heading"><div><h3 data-i18n="activityLog">Activity log</h3><p class="muted small" data-i18n="auditHint">Recent platform activity, stored in this browser.</p></div></div>
+            <ol id="audit-log" class="audit-log"></ol>
+          </div>
+        </section>
+
+        <section class="panel section-card" aria-labelledby="packages-title">
+          <div class="section-heading">
+            <div><div class="eyebrow" data-i18n="getMore">GET MORE</div><h2 id="packages-title" data-i18n="coinPackages">Coin packages</h2></div>
+            <button id="toggle-package-form" class="button button-secondary admin-only hidden" type="button" data-i18n="createPackage">Create package</button>
+          </div>
+          <form id="package-form" class="inline-form hidden">
+            <input id="package-name" placeholder="Package name" required maxlength="40" aria-label="Package name">
+            <input id="package-coins" type="number" min="1" step="1" placeholder="Coins" required aria-label="Coins">
+            <input id="package-price" type="number" min="0" step="1" placeholder="Price (demo)" required aria-label="Price">
+            <button class="button button-primary" type="submit" data-i18n="savePackage">Save package</button>
+          </form>
+          <div id="packages-list" class="card-grid empty-state" data-i18n="noPackages">No packages yet.</div>
+        </section>
+
+        <section class="panel section-card" aria-labelledby="auction-title">
+          <div class="section-heading">
+            <div><div class="eyebrow" data-i18n="placeYourBid">PLACE YOUR BID</div><h2 id="auction-title" data-i18n="auction">Auction</h2></div>
+            <button id="toggle-auction-form" class="button button-secondary admin-only hidden" type="button" data-i18n="addLot">Add auction lot</button>
+          </div>
+          <form id="auction-form" class="inline-form hidden">
+            <input id="lot-name" placeholder="Lot name" required maxlength="60" aria-label="Lot name">
+            <input id="lot-description" placeholder="Description" maxlength="120" aria-label="Description">
+            <input id="lot-starting-bid" type="number" min="1" step="1" placeholder="Starting bid (coins)" required aria-label="Starting bid">
+            <button class="button button-primary" type="submit" data-i18n="saveLot">Save lot</button>
+          </form>
+          <div id="auction-list" class="card-grid empty-state" data-i18n="noLots">No auction lots yet.</div>
+        </section>
+
+        <section class="panel data-panel">
+          <div><div class="eyebrow" data-i18n="yourData">YOUR DATA</div><h2 data-i18n="dataPortability">Data portability</h2><p class="muted small" data-i18n="dataHint">Export or restore this browser's demo data.</p></div>
+          <div class="data-actions">
+            <button id="export-button" class="button button-secondary" type="button" data-i18n="exportJson">Export JSON</button>
+            <label class="button button-quiet import-label" for="import-file" data-i18n="importJson">Import JSON</label>
+            <input id="import-file" type="file" accept="application/json,.json" class="sr-only">
+          </div>
+        </section>
+        <footer class="footer-note" data-i18n="demoDisclaimer">NEXORA is a static demo. Data and permissions are only stored in this browser; do not enter sensitive information.</footer>
+      </section>
+    </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
