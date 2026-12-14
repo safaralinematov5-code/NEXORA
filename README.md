@@ -8,7 +8,7 @@ Open `index.html` in a browser or serve this directory with any static web serve
 
 ## Deploy
 
-The workflow in `.github/workflows/deploy.yml` validates HTML structure and JSON syntax on every push to `main`, then publishes the site to the `gh-pages` branch. In the repository's **Settings → Pages**, choose **Deploy from a branch** and select `gh-pages` / `/(root)` if Pages is not already configured.
+The workflow in `.github/workflows/deploy.yml` validates HTML structure and JSON syntax on every push to `main`, publishes the site to the `gh-pages` branch, and deploys it to GitHub Pages.
 
 ## Demo credentials and safety
 
