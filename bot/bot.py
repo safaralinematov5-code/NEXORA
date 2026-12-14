@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telegram bot that turns uploaded images into looping animated GIFs."""
+"""Telegram bot with a local Ollama AI assistant and image-to-GIF support."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import os
 import warnings
 
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
+import httpx
 from telegram import InputFile, Update
 from telegram.constants import ChatAction
 from telegram.ext import Application, CommandHandler, ContextTypes, MessageHandler, filters
@@ -21,6 +22,14 @@ MAX_IMAGE_PIXELS = 20_000_000
 MAX_FRAME_SIZE = (480, 480)
 FRAME_COUNT = 16
 FRAME_DURATION_MS = 90
+OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "@nematov_tj_001")
+BOT_STYLE = os.getenv(
+    "BOT_STYLE",
+    "Write in a friendly, natural, concise, conversational style. Reply in the language the user uses.",
+)
+MAX_HISTORY_MESSAGES = 12
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -106,9 +115,102 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     del context
     if update.message:
         await update.message.reply_text(
-            "Send a photo or an image file to get a looping GIF. "
-            "The bot reads your Telegram name, username, and ID automatically."
+            "Send me a text message to chat with my local AI assistant. "
+            "Send a photo or image file to turn it into a looping GIF."
         )
+
+
+async def cache_bot_identity(application: Application) -> None:
+    bot_user = await application.bot.get_me()
+    application.bot_data["bot_username"] = bot_user.username
+
+
+def build_ai_messages(history: list[dict[str, str]], user_text: str) -> list[dict[str, str]]:
+    system_prompt = (
+        f"You are an AI assistant for Telegram user {BOT_OWNER_USERNAME}. "
+        "You reply from a Telegram bot, not from the owner's personal account. "
+        "Never claim to be the owner or to have sent a message as the owner. "
+        "If asked, clearly say you are an AI assistant. "
+        f"Style instructions: {BOT_STYLE}"
+    )
+    return [
+        {"role": "system", "content": system_prompt},
+        *history[-MAX_HISTORY_MESSAGES:],
+        {"role": "user", "content": user_text},
+    ]
+
+
+async def generate_ai_reply(messages: list[dict[str, str]]) -> str:
+    """Request a non-streaming response from the local Ollama server."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
+        response = await client.post(
+            f"{OLLAMA_BASE_URL}/api/chat",
+            json={"model": OLLAMA_MODEL, "messages": messages, "stream": False},
+        )
+        response.raise_for_status()
+    payload = response.json()
+    answer = payload.get("message", {}).get("content", "").strip()
+    if not answer:
+        raise ValueError("The local AI model returned an empty reply.")
+    return answer
+
+
+async def _keep_typing(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> None:
+    while True:
+        try:
+            await context.bot.send_chat_action(chat_id=chat_id, action=ChatAction.TYPING)
+        except Exception:
+            logger.exception("Could not send typing status to chat %s", chat_id)
+        await asyncio.sleep(4)
+
+
+async def ai_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user or not message.text:
+        return
+
+    chat = update.effective_chat
+    bot_user = context.bot_data.get("bot_username")
+    if chat and chat.type != "private":
+        mentioned = bot_user and f"@{bot_user}".casefold() in message.text.casefold()
+        replied_to_bot = bool(
+            message.reply_to_message
+            and message.reply_to_message.from_user
+            and message.reply_to_message.from_user.is_bot
+            and message.reply_to_message.from_user.username == bot_user
+        )
+        if not (mentioned or replied_to_bot):
+            return
+
+    history = context.chat_data.setdefault("ai_history", [])
+    messages = build_ai_messages(history, message.text)
+    typing_task = asyncio.create_task(_keep_typing(context, message.chat_id))
+    try:
+        answer = await generate_ai_reply(messages)
+    except (httpx.HTTPError, ValueError):
+        logger.exception("Local AI request failed for Telegram user ID %s", user.id)
+        await message.reply_text(
+            "My local AI is unavailable right now. Please check that Ollama is running and try again."
+        )
+        return
+    except Exception:
+        logger.exception("Unexpected AI error for Telegram user ID %s", user.id)
+        await message.reply_text("Sorry, I couldn't create a reply. Please try again.")
+        return
+    finally:
+        typing_task.cancel()
+        await asyncio.gather(typing_task, return_exceptions=True)
+
+    history.extend(
+        [
+            {"role": "user", "content": message.text},
+            {"role": "assistant", "content": answer},
+        ]
+    )
+    del history[:-MAX_HISTORY_MESSAGES]
+    for offset in range(0, len(answer), 4000):
+        await message.reply_text(answer[offset : offset + 4000])
 
 
 def _image_file(update: Update) -> tuple[str, int | None] | None:
@@ -181,12 +283,14 @@ def build_application(token: str) -> Application:
     application.add_handler(CommandHandler("start", start_command))
     application.add_handler(CommandHandler("help", help_command))
     application.add_handler(MessageHandler(filters.PHOTO | filters.Document.IMAGE, image_handler))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_message_handler))
     return application
 
 
 async def run_bot(token: str, run_seconds: int = 0) -> None:
     application = build_application(token)
     await application.initialize()
+    await cache_bot_identity(application)
     await application.start()
     if not application.updater:
         await application.shutdown()

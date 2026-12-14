@@ -1,10 +1,11 @@
 import io
 import unittest
 from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 
-from bot.bot import FRAME_COUNT, build_caption, build_gif
+from bot.bot import FRAME_COUNT, build_ai_messages, build_caption, build_gif, generate_ai_reply
 
 
 class GifBuilderTests(unittest.TestCase):
@@ -33,6 +34,36 @@ class GifBuilderTests(unittest.TestCase):
 
         self.assertIn("no username", build_caption(user))
         self.assertIn("ID: 42", build_caption(user))
+
+
+class AiReplyTests(unittest.IsolatedAsyncioTestCase):
+    def test_prompt_is_transparent_and_uses_conversation_context(self):
+        messages = build_ai_messages(
+            [{"role": "user", "content": "Salom"}, {"role": "assistant", "content": "Salom!"}],
+            "Yaxshimisiz?",
+        )
+
+        self.assertIn("@nematov_tj_001", messages[0]["content"])
+        self.assertIn("Never claim to be the owner", messages[0]["content"])
+        self.assertEqual(messages[-1], {"role": "user", "content": "Yaxshimisiz?"})
+        self.assertEqual(len(messages), 4)
+
+    async def test_generate_ai_reply_uses_ollama_chat_endpoint(self):
+        response = SimpleNamespace(
+            raise_for_status=Mock(),
+            json=Mock(return_value={"message": {"content": "Salom, yaxshimisiz?"}}),
+        )
+        client = SimpleNamespace(post=AsyncMock(return_value=response))
+        client_context = AsyncMock()
+        client_context.__aenter__.return_value = client
+        client_context.__aexit__.return_value = False
+
+        with patch("bot.bot.httpx.AsyncClient", return_value=client_context):
+            answer = await generate_ai_reply([{"role": "user", "content": "Salom"}])
+
+        self.assertEqual(answer, "Salom, yaxshimisiz?")
+        self.assertEqual(client.post.await_args.args[0], "http://127.0.0.1:11434/api/chat")
+        self.assertEqual(client.post.await_args.kwargs["json"]["model"], "qwen2.5:3b")
 
 
 if __name__ == "__main__":
