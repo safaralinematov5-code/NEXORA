@@ -26,6 +26,14 @@ The bot in `bot/` answers text messages using Gemini when `GEMINI_API_KEY` is co
 
 Add repository secrets named `TELEGRAM_BOT_TOKEN` and `GEMINI_API_KEY` under **Settings → Secrets and variables → Actions**. In **Actions → Test NEXORA Telegram GIF bot → Run workflow**, select a run time and start it. The bot will poll Telegram while that Actions job is active, for up to 60 minutes.
 
+### Try free Render hosting
+
+1. Sign in to Render and choose **New → Blueprint**; connect the NEXORA GitHub repository and select `render.yaml`.
+2. When prompted, enter `TELEGRAM_BOT_TOKEN` and `GEMINI_API_KEY` as secret environment values, then deploy the `nexora-telegram-bot` service.
+3. Wait for the service health check to pass, then open `@Smocoinebot` and send `/start`.
+
+The Render free web service uses Telegram webhooks and may sleep when idle. Messages can be delayed or missed while it wakes, so this is a trial rather than guaranteed 24/7 hosting. For reliable always-on replies, use a paid always-on service. Do not start the GitHub Actions polling workflow at the same time as Render; Telegram cannot use polling and a webhook simultaneously for the same bot.
+
 ### Run locally without a Gemini key
 
 Install [Ollama](https://ollama.com/), run `ollama pull qwen2.5:3b`, then install dependencies with `python -m pip install -r bot/requirements.txt`. Set `TELEGRAM_BOT_TOKEN` in your shell and run `python -m bot.bot`; leave Ollama and the bot process running. The GitHub Actions runner is temporary and does not provide an always-on bot service.

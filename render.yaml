@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: nexora-telegram-bot
+    runtime: python
+    plan: free
+    buildCommand: python -m pip install -r bot/requirements.txt
+    startCommand: python -m bot.bot --webhook
+    healthCheckPath: /healthz
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BOT_OWNER_USERNAME
+        value: "@nematov_tj_001"

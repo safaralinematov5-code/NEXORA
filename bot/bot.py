@@ -5,12 +5,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hmac
 import io
 import logging
 import math
 import os
+import secrets
 import warnings
 
+from aiohttp import web
 from PIL import Image, ImageEnhance, ImageFilter, ImageOps, UnidentifiedImageError
 import httpx
 from telegram import InputFile, Update
@@ -389,6 +392,70 @@ async def run_bot(token: str, run_seconds: int = 0) -> None:
         logger.info("NEXORA GIF bot stopped.")
 
 
+def create_webhook_app(application: Application, webhook_secret: str) -> web.Application:
+    web_app = web.Application(client_max_size=1024 * 1024)
+
+    async def health_check(_: web.Request) -> web.Response:
+        return web.Response(text="ok")
+
+    async def receive_telegram_update(request: web.Request) -> web.Response:
+        supplied_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not hmac.compare_digest(supplied_secret, webhook_secret):
+            raise web.HTTPUnauthorized(text="Invalid webhook secret.")
+        try:
+            payload = await request.json()
+        except (ValueError, web.HTTPException) as error:
+            raise web.HTTPBadRequest(text="Invalid Telegram update JSON.") from error
+        if not isinstance(payload, dict):
+            raise web.HTTPBadRequest(text="Invalid Telegram update JSON.")
+        update = Update.de_json(payload, application.bot)
+        if update is None:
+            raise web.HTTPBadRequest(text="Invalid Telegram update.")
+        application.update_queue.put_nowait(update)
+        return web.Response(text="ok")
+
+    web_app.router.add_get("/healthz", health_check)
+    web_app.router.add_post("/telegram", receive_telegram_update)
+    return web_app
+
+
+async def run_webhook(token: str, external_url: str, port: int) -> None:
+    """Run the Telegram bot through an HTTPS webhook for hosted web services."""
+    webhook_secret = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+    if not webhook_secret:
+        webhook_secret = secrets.token_urlsafe(32)
+    if not 1 <= len(webhook_secret) <= 256 or not all(
+        character.isalnum() or character in "_-" for character in webhook_secret
+    ):
+        raise ValueError("TELEGRAM_WEBHOOK_SECRET must use only letters, digits, '_' or '-'.")
+
+    base_url = external_url.rstrip("/")
+    if not base_url.startswith("https://"):
+        raise ValueError("RENDER_EXTERNAL_URL must be an HTTPS URL.")
+
+    application = build_application(token)
+    await application.initialize()
+    await cache_bot_identity(application)
+    await application.start()
+
+    runner = web.AppRunner(create_webhook_app(application, webhook_secret))
+    try:
+        await runner.setup()
+        site = web.TCPSite(runner, host="0.0.0.0", port=port)
+        await site.start()
+        await application.bot.set_webhook(
+            url=f"{base_url}/telegram",
+            secret_token=webhook_secret,
+            allowed_updates=Update.ALL_TYPES,
+        )
+        logger.info("Telegram webhook is active at %s/telegram.", base_url)
+        await asyncio.Event().wait()
+    finally:
+        await runner.cleanup()
+        await application.stop()
+        await application.shutdown()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the NEXORA Telegram GIF bot.")
     parser.add_argument(
@@ -397,6 +464,11 @@ def main() -> None:
         default=0,
         help="Stop after this many seconds (0 runs until interrupted).",
     )
+    parser.add_argument(
+        "--webhook",
+        action="store_true",
+        help="Serve Telegram updates via an HTTPS webhook (for Render and similar hosts).",
+    )
     args = parser.parse_args()
     if args.run_seconds < 0:
         parser.error("--run-seconds must be zero or a positive integer.")
@@ -404,6 +476,13 @@ def main() -> None:
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         parser.error("Set the TELEGRAM_BOT_TOKEN environment variable.")
+    if args.webhook:
+        external_url = os.getenv("RENDER_EXTERNAL_URL", "").strip()
+        if not external_url:
+            parser.error("Set RENDER_EXTERNAL_URL to the deployed HTTPS service URL.")
+        port = int(os.getenv("PORT", "10000"))
+        asyncio.run(run_webhook(token, external_url, port))
+        return
     asyncio.run(run_bot(token, args.run_seconds))
 
 

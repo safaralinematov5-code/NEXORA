@@ -3,6 +3,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 from PIL import Image
 
 from bot.bot import (
@@ -10,6 +12,7 @@ from bot.bot import (
     build_ai_messages,
     build_caption,
     build_gif,
+    create_webhook_app,
     discover_gemini_model,
     generate_ai_reply,
 )
@@ -150,6 +153,42 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
             client.get.await_args.args[0],
             "https://generativelanguage.googleapis.com/v1beta/models",
         )
+
+
+class WebhookTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.application = SimpleNamespace(
+            bot=Mock(),
+            update_queue=SimpleNamespace(put_nowait=Mock()),
+        )
+        self.client = TestClient(TestServer(create_webhook_app(self.application, "test-secret")))
+        await self.client.start_server()
+
+    async def asyncTearDown(self):
+        await self.client.close()
+
+    async def test_health_check(self):
+        response = await self.client.get("/healthz")
+        self.assertEqual(response.status, 200)
+        self.assertEqual(await response.text(), "ok")
+
+    async def test_webhook_rejects_missing_or_wrong_secret(self):
+        response = await self.client.post(
+            "/telegram",
+            json={"update_id": 1},
+            headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
+        )
+        self.assertEqual(response.status, 401)
+        self.application.update_queue.put_nowait.assert_not_called()
+
+    async def test_webhook_queues_a_valid_telegram_update(self):
+        response = await self.client.post(
+            "/telegram",
+            json={"update_id": 1},
+            headers={"X-Telegram-Bot-Api-Secret-Token": "test-secret"},
+        )
+        self.assertEqual(response.status, 200)
+        self.application.update_queue.put_nowait.assert_called_once()
 
 
 if __name__ == "__main__":
