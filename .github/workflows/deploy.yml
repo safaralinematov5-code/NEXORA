@@ -1,0 +1,70 @@
+name: Validate and deploy NEXORA
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate HTML and JSON
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate HTML structure and JSON syntax
+        run: |
+          python3 - <<'PY'
+          import json
+          from html.parser import HTMLParser
+          from pathlib import Path
+
+          VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+          class StrictHTMLParser(HTMLParser):
+              def __init__(self):
+                  super().__init__(convert_charrefs=True)
+                  self.stack = []
+              def handle_starttag(self, tag, attrs):
+                  if tag not in VOID:
+                      self.stack.append(tag)
+              def handle_endtag(self, tag):
+                  if tag in VOID:
+                      raise ValueError(f"Void element </{tag}> must not have a closing tag")
+                  if not self.stack or self.stack[-1] != tag:
+                      expected = self.stack[-1] if self.stack else "no open element"
+                      raise ValueError(f"Unexpected </{tag}>; expected {expected}")
+                  self.stack.pop()
+
+          html_path = Path("index.html")
+          parser = StrictHTMLParser()
+          parser.feed(html_path.read_text(encoding="utf-8"))
+          parser.close()
+          if parser.stack:
+              raise SystemExit(f"Unclosed HTML elements: {', '.join(parser.stack)}")
+          for json_path in Path(".").rglob("*.json"):
+              if ".git" not in json_path.parts:
+                  json.loads(json_path.read_text(encoding="utf-8"))
+          print("HTML structure and JSON syntax are valid.")
+          PY
+
+  deploy:
+    name: Deploy to gh-pages
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Publish site
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: .
+          exclude_assets: '.github,README.md'
