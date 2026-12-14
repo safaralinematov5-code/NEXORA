@@ -5,7 +5,14 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from PIL import Image
 
-from bot.bot import FRAME_COUNT, build_ai_messages, build_caption, build_gif, generate_ai_reply
+from bot.bot import (
+    FRAME_COUNT,
+    build_ai_messages,
+    build_caption,
+    build_gif,
+    discover_gemini_model,
+    generate_ai_reply,
+)
 
 
 class GifBuilderTests(unittest.TestCase):
@@ -91,6 +98,7 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("bot.bot.httpx.AsyncClient", return_value=client_context),
             patch("bot.bot.GEMINI_API_KEY", "test-api-key"),
+            patch("bot.bot.GEMINI_MODEL", "gemini-2.5-flash"),
         ):
             answer = await generate_ai_reply(messages)
 
@@ -108,6 +116,35 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
                 {"role": "model", "parts": [{"text": "Assalomu alaykum"}]},
                 {"role": "user", "parts": [{"text": "Qalaysiz?"}]},
             ],
+        )
+
+    async def test_discovers_a_supported_flash_model_for_the_api_key(self):
+        response = SimpleNamespace(
+            raise_for_status=Mock(),
+            json=Mock(
+                return_value={
+                    "models": [
+                        {
+                            "name": "models/text-embedding-004",
+                            "supportedGenerationMethods": ["embedContent"],
+                        },
+                        {
+                            "name": "models/gemini-2.0-flash-001",
+                            "supportedGenerationMethods": ["generateContent"],
+                        },
+                    ]
+                }
+            ),
+        )
+        client = SimpleNamespace(get=AsyncMock(return_value=response))
+
+        with patch("bot.bot.GEMINI_API_KEY", "test-api-key"):
+            model = await discover_gemini_model(client)
+
+        self.assertEqual(model, "gemini-2.0-flash-001")
+        self.assertEqual(
+            client.get.await_args.args[0],
+            "https://generativelanguage.googleapis.com/v1beta/models",
         )
 
 

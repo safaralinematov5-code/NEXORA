@@ -25,17 +25,15 @@ FRAME_DURATION_MS = 90
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "").strip()
 BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "@nematov_tj_001")
 BOT_STYLE = os.getenv(
     "BOT_STYLE",
     "Write in a friendly, natural, concise, conversational style. Reply in the language the user uses.",
 )
 MAX_HISTORY_MESSAGES = 12
-GEMINI_API_URL = (
-    "https://generativelanguage.googleapis.com/v1beta/models/"
-    f"{GEMINI_MODEL}:generateContent"
-)
+GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+_discovered_gemini_model: str | None = None
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -151,8 +149,13 @@ def build_ai_messages(history: list[dict[str, str]], user_text: str) -> list[dic
 
 async def generate_ai_reply(messages: list[dict[str, str]]) -> str:
     """Request a response from Gemini when configured, otherwise local Ollama."""
+    global _discovered_gemini_model
     async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
         if GEMINI_API_KEY:
+            model = GEMINI_MODEL or _discovered_gemini_model
+            if not model:
+                model = await discover_gemini_model(client)
+                _discovered_gemini_model = model
             system_prompt = messages[0]["content"]
             contents = [
                 {
@@ -162,7 +165,7 @@ async def generate_ai_reply(messages: list[dict[str, str]]) -> str:
                 for item in messages[1:]
             ]
             response = await client.post(
-                GEMINI_API_URL,
+                f"{GEMINI_API_BASE_URL}/models/{model}:generateContent",
                 headers={"x-goog-api-key": GEMINI_API_KEY},
                 json={
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
@@ -189,6 +192,43 @@ async def generate_ai_reply(messages: list[dict[str, str]]) -> str:
     if not answer:
         raise ValueError("The AI model returned an empty reply.")
     return answer
+
+
+async def discover_gemini_model(client: httpx.AsyncClient) -> str:
+    """Choose a generateContent model actually available to this API key."""
+    response = await client.get(
+        f"{GEMINI_API_BASE_URL}/models",
+        headers={"x-goog-api-key": GEMINI_API_KEY},
+    )
+    response.raise_for_status()
+    models = response.json().get("models", [])
+    usable = []
+    for model in models:
+        name = model.get("name", "")
+        methods = model.get("supportedGenerationMethods", [])
+        if name.startswith("models/") and "generateContent" in methods:
+            usable.append(name.removeprefix("models/"))
+
+    if GEMINI_MODEL:
+        if GEMINI_MODEL in usable:
+            return GEMINI_MODEL
+        raise ValueError(f"Configured Gemini model {GEMINI_MODEL!r} is not available for this API key.")
+
+    priorities = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+    for preferred in priorities:
+        match = next(
+            (name for name in usable if name == preferred or name.startswith(f"{preferred}-")),
+            None,
+        )
+        if match:
+            return match
+
+    flash_model = next((name for name in usable if "flash" in name.casefold()), None)
+    if flash_model:
+        return flash_model
+    if usable:
+        return usable[0]
+    raise ValueError("No Gemini model with generateContent support is available for this API key.")
 
 
 async def _keep_typing(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> None:
