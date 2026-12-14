@@ -18,14 +18,14 @@ This is a browser-only prototype: profiles, permissions, coin balances, and audi
 
 ## Telegram AI + GIF bot
 
-The bot in `bot/` answers text messages using a local Ollama model and makes a looping GIF from each Telegram photo or image document. It displays Telegram's typing status while generating an answer and keeps a short conversation history per chat. The assistant is transparent that it is a bot; it does not send messages from or claim to be the owner's personal Telegram account. In groups it only answers when mentioned or replied to. For GIF delivery to an additional channel, set the optional `TELEGRAM_TARGET_CHAT_ID` and add the bot to that chat with permission to post.
+The bot in `bot/` answers text messages using Gemini when `GEMINI_API_KEY` is configured, or falls back to a local Ollama model. It also makes a looping GIF from each Telegram photo or image document. It displays Telegram's typing status while generating an answer and keeps a short conversation history per chat. The assistant is transparent that it is a bot; it does not send messages from or claim to be the owner's personal Telegram account. In groups it only answers when mentioned or replied to. Text sent to Gemini is processed by Google's AI service; do not send passwords or sensitive information. For GIF delivery to an additional channel, set the optional `TELEGRAM_TARGET_CHAT_ID` and add the bot to that chat with permission to post.
 
 ### Run the AI bot
 
-1. Install [Ollama](https://ollama.com/) on the computer that will host the bot, then download a model: `ollama pull qwen2.5:3b`.
-2. Leave Ollama running locally. Its default API endpoint is `http://127.0.0.1:11434`; do not expose it to the public internet.
-3. Install Python 3.10+ and run `python -m pip install -r bot/requirements.txt`.
-4. Set `TELEGRAM_BOT_TOKEN` in your shell (never paste it into source code). Optionally set `BOT_OWNER_USERNAME=@nematov_tj_001`, `OLLAMA_MODEL=qwen2.5:3b`, and `BOT_STYLE` to customize the assistant's tone.
-5. Start the bot with `python -m bot.bot`. Keep both the computer and bot process running for it to respond.
+### Run from GitHub Actions
 
-The GitHub Actions workflow runs tests only. A GitHub-hosted runner cannot access Ollama on your private computer, and a short-lived Actions job is not a suitable always-on bot host.
+Add repository secrets named `TELEGRAM_BOT_TOKEN` and `GEMINI_API_KEY` under **Settings → Secrets and variables → Actions**. In **Actions → Test NEXORA Telegram GIF bot → Run workflow**, select a run time and start it. The bot will poll Telegram while that Actions job is active, for up to 60 minutes.
+
+### Run locally without a Gemini key
+
+Install [Ollama](https://ollama.com/), run `ollama pull qwen2.5:3b`, then install dependencies with `python -m pip install -r bot/requirements.txt`. Set `TELEGRAM_BOT_TOKEN` in your shell and run `python -m bot.bot`; leave Ollama and the bot process running. The GitHub Actions runner is temporary and does not provide an always-on bot service.

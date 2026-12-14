@@ -45,6 +45,7 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("@nematov_tj_001", messages[0]["content"])
         self.assertIn("Never claim to be the owner", messages[0]["content"])
+        self.assertIn("label any best guess as an estimate", messages[0]["content"])
         self.assertEqual(messages[-1], {"role": "user", "content": "Yaxshimisiz?"})
         self.assertEqual(len(messages), 4)
 
@@ -64,6 +65,50 @@ class AiReplyTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer, "Salom, yaxshimisiz?")
         self.assertEqual(client.post.await_args.args[0], "http://127.0.0.1:11434/api/chat")
         self.assertEqual(client.post.await_args.kwargs["json"]["model"], "qwen2.5:3b")
+
+    async def test_generate_ai_reply_uses_gemini_when_key_is_configured(self):
+        response = SimpleNamespace(
+            raise_for_status=Mock(),
+            json=Mock(
+                return_value={
+                    "candidates": [
+                        {"content": {"parts": [{"text": "Salom!"}, {"text": " Qalaysiz?"}]}}
+                    ]
+                }
+            ),
+        )
+        client = SimpleNamespace(post=AsyncMock(return_value=response))
+        client_context = AsyncMock()
+        client_context.__aenter__.return_value = client
+        client_context.__aexit__.return_value = False
+        messages = [
+            {"role": "system", "content": "Be clear that you are an AI."},
+            {"role": "user", "content": "Salom"},
+            {"role": "assistant", "content": "Assalomu alaykum"},
+            {"role": "user", "content": "Qalaysiz?"},
+        ]
+
+        with (
+            patch("bot.bot.httpx.AsyncClient", return_value=client_context),
+            patch("bot.bot.GEMINI_API_KEY", "test-api-key"),
+        ):
+            answer = await generate_ai_reply(messages)
+
+        self.assertEqual(answer, "Salom! Qalaysiz?")
+        self.assertEqual(
+            client.post.await_args.args[0],
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        )
+        request = client.post.await_args.kwargs
+        self.assertEqual(request["headers"], {"x-goog-api-key": "test-api-key"})
+        self.assertEqual(
+            request["json"]["contents"],
+            [
+                {"role": "user", "parts": [{"text": "Salom"}]},
+                {"role": "model", "parts": [{"text": "Assalomu alaykum"}]},
+                {"role": "user", "parts": [{"text": "Qalaysiz?"}]},
+            ],
+        )
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Telegram bot with a local Ollama AI assistant and image-to-GIF support."""
+"""Telegram bot with Gemini/local AI replies and image-to-GIF support."""
 
 from __future__ import annotations
 
@@ -24,12 +24,18 @@ FRAME_COUNT = 16
 FRAME_DURATION_MS = 90
 OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 BOT_OWNER_USERNAME = os.getenv("BOT_OWNER_USERNAME", "@nematov_tj_001")
 BOT_STYLE = os.getenv(
     "BOT_STYLE",
     "Write in a friendly, natural, concise, conversational style. Reply in the language the user uses.",
 )
 MAX_HISTORY_MESSAGES = 12
+GEMINI_API_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/"
+    f"{GEMINI_MODEL}:generateContent"
+)
 
 logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
@@ -107,7 +113,9 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     user = update.effective_user
     if update.message and user:
         await update.message.reply_text(
-            f"Hi {user.first_name}! Send me an image and I'll turn it into a looping GIF."
+            f"Hi {user.first_name}! I'm an AI assistant running as a bot. "
+            "Text you send is processed by the configured AI service; don't send passwords "
+            "or sensitive information. You can chat with me or send an image for a GIF."
         )
 
 
@@ -115,7 +123,7 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     del context
     if update.message:
         await update.message.reply_text(
-            "Send me a text message to chat with my local AI assistant. "
+            "Send me a text message to chat with my AI assistant. "
             "Send a photo or image file to turn it into a looping GIF."
         )
 
@@ -131,6 +139,7 @@ def build_ai_messages(history: list[dict[str, str]], user_text: str) -> list[dic
         "You reply from a Telegram bot, not from the owner's personal account. "
         "Never claim to be the owner or to have sent a message as the owner. "
         "If asked, clearly say you are an AI assistant. "
+        "If you are unsure, say so and label any best guess as an estimate; do not present guesses as facts. "
         f"Style instructions: {BOT_STYLE}"
     )
     return [
@@ -141,17 +150,44 @@ def build_ai_messages(history: list[dict[str, str]], user_text: str) -> list[dic
 
 
 async def generate_ai_reply(messages: list[dict[str, str]]) -> str:
-    """Request a non-streaming response from the local Ollama server."""
+    """Request a response from Gemini when configured, otherwise local Ollama."""
     async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0)) as client:
-        response = await client.post(
-            f"{OLLAMA_BASE_URL}/api/chat",
-            json={"model": OLLAMA_MODEL, "messages": messages, "stream": False},
-        )
+        if GEMINI_API_KEY:
+            system_prompt = messages[0]["content"]
+            contents = [
+                {
+                    "role": "model" if item["role"] == "assistant" else "user",
+                    "parts": [{"text": item["content"]}],
+                }
+                for item in messages[1:]
+            ]
+            response = await client.post(
+                GEMINI_API_URL,
+                headers={"x-goog-api-key": GEMINI_API_KEY},
+                json={
+                    "systemInstruction": {"parts": [{"text": system_prompt}]},
+                    "contents": contents,
+                    "generationConfig": {"temperature": 0.7, "maxOutputTokens": 512},
+                },
+            )
+        else:
+            response = await client.post(
+                f"{OLLAMA_BASE_URL}/api/chat",
+                json={"model": OLLAMA_MODEL, "messages": messages, "stream": False},
+            )
         response.raise_for_status()
     payload = response.json()
-    answer = payload.get("message", {}).get("content", "").strip()
+    if GEMINI_API_KEY:
+        parts = (
+            payload.get("candidates", [{}])[0]
+            .get("content", {})
+            .get("parts", [])
+        )
+        answer = "".join(part.get("text", "") for part in parts).strip()
+    else:
+        answer = payload.get("message", {}).get("content", "").strip()
     if not answer:
-        raise ValueError("The local AI model returned an empty reply.")
+        raise ValueError("The AI model returned an empty reply.")
     return answer
 
 
@@ -189,9 +225,9 @@ async def ai_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE)
     try:
         answer = await generate_ai_reply(messages)
     except (httpx.HTTPError, ValueError):
-        logger.exception("Local AI request failed for Telegram user ID %s", user.id)
+        logger.exception("AI request failed for Telegram user ID %s", user.id)
         await message.reply_text(
-            "My local AI is unavailable right now. Please check that Ollama is running and try again."
+            "My AI service is unavailable right now. Please try again in a moment."
         )
         return
     except Exception:
